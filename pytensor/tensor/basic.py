@@ -347,6 +347,10 @@ def _get_underlying_scalar_constant_value(
             if isinstance(op, Alloc | DimShuffle | TypeCastingOp | DeepCopyOp):
                 v = v.owner.inputs[0]
                 continue
+            elif isinstance(op, Shape):
+                match v.owner.inputs[0].type.shape:
+                    case (int(length),):
+                        return np.asarray(length, dtype=v.dtype)
             elif isinstance(op, Shape_i):
                 i = v.owner.op.i
                 inp = v.owner.inputs[0]

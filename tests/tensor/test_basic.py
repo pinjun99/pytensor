@@ -15,6 +15,7 @@ from pytensor.compile.io import In, Out
 from pytensor.compile.mode import Mode, get_default_mode, get_mode
 from pytensor.compile.ops import DeepCopyOp
 from pytensor.gradient import grad, hessian
+from pytensor.graph import rewrite_graph
 from pytensor.graph.basic import Apply, equal_computations
 from pytensor.graph.op import Op
 from pytensor.graph.replace import clone_replace, vectorize_graph
@@ -4598,6 +4599,23 @@ def test_vectorize_split():
     batch_splits = lmatrix("batch_splits")
     batch_outs = vectorize_graph(outs, replace={splits: batch_splits})
     assert isinstance(batch_outs[0].owner.op, Blockwise)
+
+
+def test_vectorize_split_canonicalized_shape():
+    x = tensor("x", shape=(4,))
+    n = tensor("n", shape=(1,))
+    batch_x = tensor("batch_x", shape=(2, 4))
+
+    last = split(x, stack([3, n.shape[0]]), n_splits=2)[1]
+    out = rewrite_graph(last * x[:3], include=("canonicalize",))
+    batch_out = vectorize_graph(out, replace={x: batch_x})
+
+    values = np.arange(8, dtype=batch_x.dtype).reshape(2, 4)
+    fn = function([batch_x, n], batch_out, mode="FAST_COMPILE")
+    np.testing.assert_array_equal(
+        fn(values, np.ones(1, dtype=n.dtype)),
+        values[:, 3:] * values[:, :3],
+    )
 
 
 @pytest.mark.parametrize("implicit_dims", [True, False])
